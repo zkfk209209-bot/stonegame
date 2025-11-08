@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>돌다리 건너기 게임</title>
+<style>
+  :root{
+    --pond:#7fc8ff;
+    --land:#7bb26f;
+    --stone:#bfb8a1;
+    --stone-dark:#9f8f78;
+    --accent:#ffd166;
+    --text:#1a1a1a;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family: "Segoe UI", Roboto, "Noto Sans KR", Arial;
+    background: linear-gradient(#bfe9ff, #e6f7ff);
+    color:var(--text);
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:12px;
+    padding:18px;
+  }
+
+  header{
+    text-align:center;
+    font-size:28px;
+    font-weight:700;
+    letter-spacing:1px;
+  }
+
+  .game-wrap{
+    width:100%;
+    max-width:1100px;
+    position:relative;
+  }
+
+  /* land left & right */
+  .land{
+    position:absolute;
+    top:110px;
+    width:120px;
+    height:200px;
+    background:linear-gradient(#92c67e,#5fa44f);
+    border-radius:14px;
+    box-shadow: inset 0 -10px 20px rgba(0,0,0,0.08);
+    display:flex;
+    align-items:flex-end;
+    justify-content:center;
+    padding-bottom:12px;
+  }
+  .land.left{ left:0; transform:translateX(-10%); }
+  .land.right{ right:0; transform:translateX(10%); }
+
+  .land .grass{
+    width:90%;
+    height:18px;
+    border-radius:6px;
+    background:linear-gradient(#e6ffda,#ccf5b3);
+    box-shadow: 0 2px 0 rgba(255,255,255,0.4) inset;
+  }
+
+  /* pond & waves */
+  .pond{
+    margin:0 auto;
+    width:100%;
+    height:420px;
+    background:
+      radial-gradient(ellipse at 50% 30%, rgba(255,255,255,0.12), transparent 30%),
+      linear-gradient(#a5e0ff,#7fc8ff 50%, #5fb0e0);
+    border-radius:18px;
+    position:relative;
+    overflow:hidden;
+    box-shadow: 0 8px 30px rgba(30,60,100,0.15);
+  }
+
+  /* waves (simple animation) */
+  .wave{
+    position:absolute;
+    left:-50%;
+    right:-50%;
+    height:60%;
+    bottom:0;
+    background: radial-gradient(circle at 20% 30%, rgba(255,255,255,0.06), transparent 25%),
+                radial-gradient(circle at 80% 70%, rgba(255,255,255,0.04), transparent 20%);
+    animation: waveMove 8s linear infinite;
+    opacity:0.9;
+    transform:translateY(0);
+  }
+  .wave.w2{ animation-duration:12s; opacity:0.7; bottom:-8px; }
+  @keyframes waveMove {
+    0%{ transform:translateX(0) }
+    100%{ transform:translateX(40%) }
+  }
+
+  /* stone grid: 2 rows x 6 cols centered across pond */
+  .stones {
+    position:absolute;
+    left:140px;
+    right:140px;
+    top:80px;
+    display:grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: 1fr 1fr;
+    gap:30px 22px;
+    align-items:center;
+    justify-items:center;
+    pointer-events:none; /* let stone-buttons handle clicks */
+  }
+
+  .stone-btn{
+    pointer-events:auto;
+    width:110px;
+    height:70px;
+    border:0;
+    border-radius:50% 45% 55% 50% / 60% 55% 45% 40%;
+    background: linear-gradient(180deg, var(--stone) 0%, var(--stone-dark) 100%);
+    box-shadow: 0 8px 0 rgba(0,0,0,0.12);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-weight:700;
+    cursor:pointer;
+    transition: transform .22s ease, box-shadow .12s;
+    position:relative;
+    overflow:visible;
+  }
+  .stone-btn.top{ transform:translateY(-14px) scale(0.98) }
+  .stone-btn:active{ transform:translateY(2px) scale(.98) }
+  .stone-btn.broken{
+    transform: rotate(10deg) scale(.95);
+    opacity:.35;
+    filter:grayscale(.6) blur(.6px);
+  }
+  .stone-label{
+    font-size:12px;
+    text-align:center;
+    padding:2px 6px;
+    color:#2b2b2b;
+  }
+
+  /* character (SVG) */
+  .kid{
+    position:absolute;
+    width:110px;
+    height:150px;
+    left:24px; /* will update via JS */
+    top:220px; /* baseline */
+    transform-origin:center bottom;
+    transition: left .5s cubic-bezier(.2,.9,.2,1), top .6s cubic-bezier(.2,.9,.2,1), transform .3s;
+    z-index:30;
+  }
+
+  /* splash & fall */
+  .splash{
+    position:absolute;
+    width:80px;
+    height:40px;
+    left:0; top:0;
+    opacity:0;
+    transition:opacity .15s;
+    pointer-events:none;
+  }
+
+  /* UI panel */
+  .panel{
+    margin-top:8px;
+    display:flex;
+    gap:12px;
+    align-items:center;
+    justify-content:space-between;
+  }
+  .word-box{
+    flex:1;
+    min-width:240px;
+    background:linear-gradient(#ffffff,#f6fbff);
+    padding:10px 14px;
+    border-radius:10px;
+    box-shadow: 0 6px 14px rgba(4,38,84,0.06);
+  }
+  .word-box .label{ font-size:12px; color:#3b5580; }
+  .word-box .word{ font-size:20px; font-weight:800; margin-top:6px; letter-spacing:.6px; }
+
+  .info{
+    width:220px;
+    display:flex;
+    gap:8px;
+    align-items:center;
+    justify-content:flex-end;
+  }
+  .timer, .progress{
+    background:#fff;
+    padding:10px 12px;
+    border-radius:10px;
+    box-shadow: 0 6px 14px rgba(4,38,84,0.06);
+    font-weight:700;
+  }
+  .controls{
+    display:flex;
+    gap:10px;
+    margin-left:8px;
+  }
+  button.control{
+    padding:8px 12px;
+    border-radius:10px;
+    border:0;
+    background:var(--accent);
+    font-weight:700;
+    cursor:pointer;
+  }
+
+  /* bottom options labels under each stone column (2 rows labels) */
+  .options-grid{
+    position:absolute;
+    left:140px;
+    right:140px;
+    top:270px;
+    display:grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows:1fr 1fr;
+    gap:36px 22px;
+    align-items:center;
+    justify-items:center;
+    pointer-events:none;
+    z-index:20;
+  }
+  .opt{
+    pointer-events:auto;
+    width:110px;
+    background:transparent;
+    border-radius:8px;
+    text-align:center;
+    font-size:13px;
+    font-weight:700;
+    padding:4px 6px;
+    user-select:none;
+  }
+  .opt small{ display:block; font-weight:600; font-size:12px; color:#1f3b5a; }
+
+  /* end message overlay */
+  .overlay{
+    position:absolute;
+    inset:0;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    z-index:80;
+  }
+  .overlay.show{ display:flex; }
+  .banner{
+    background:rgba(255,255,255,0.98);
+    padding:28px 32px;
+    border-radius:16px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.2);
+    text-align:center;
+  }
+  .banner h2{ margin:0 0 8px; font-size:28px; }
+  .banner p{ margin:0 0 12px; color:#47638a; }
+  .banner button{ padding:10px 14px; border-radius:10px; border:0; background:var(--accent); font-weight:800; cursor:pointer; }
+
+  /* responsive */
+  @media (max-width:900px){
+    .stones, .options-grid{ left:60px; right:60px; }
+    .land{ display:none; }
+    .kid{ width:86px; height:116px; top:210px; }
+  }
+  @media (max-width:640px){
+    .stones, .options-grid{ left:16px; right:16px; gap:18px 10px; }
+    .stone-btn{ width:76px; height:56px; }
+    .kid{ width:68px; height:98px; top:200px; left:6px; }
+    .word-box .word{ font-size:18px; }
+    header{ font-size:22px; }
+  }
+</style>
+</head>
+<body>
+  <header>돌다리 건너기 게임</header>
+
+  <div class="game-wrap" id="gameWrap">
+    <div class="land left">
+      <div class="grass"></div>
+    </div>
+
+    <div class="pond" id="pond">
+      <div class="wave"></div>
+      <div class="wave w2"></div>
+
+      <!-- stones grid (2 rows x 6 cols) -->
+      <div class="stones" id="stones"></div>
+
+      <!-- invisible options overlay (text labels under stones) -->
+      <div class="options-grid" id="optionsGrid"></div>
+
+      <!-- kid (SVG character) -->
+      <div class="kid" id="kid" aria-hidden="true">
+        <!-- SVG detailed kid with eyes/nose/mouth and outfit -->
+        <svg viewBox="0 0 120 170" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <!-- shadow -->
+          <ellipse cx="60" cy="152" rx="28" ry="6" fill="rgba(0,0,0,0.12)"/>
+          <!-- body -->
+          <g id="kid-body">
+            <!-- legs -->
+            <rect x="44" y="110" width="10" height="28" rx="3" fill="#6b4f3b"/>
+            <rect x="66" y="110" width="10" height="28" rx="3" fill="#6b4f3b"/>
+            <!-- shoes -->
+            <ellipse cx="49" cy="140" rx="8" ry="4" fill="#2b2b2b"/>
+            <ellipse cx="71" cy="140" rx="8" ry="4" fill="#2b2b2b"/>
+            <!-- shirt -->
+            <path d="M22 80 q36 28 76 0 v18 q-40 22-76 0z" fill="#ffb4a2"/>
+            <!-- collar -->
+            <path d="M46 82 q14 10 28 0" fill="#fff"/>
+            <!-- jacket -->
+            <rect x="32" y="62" width="56" height="36" rx="8" fill="#5fa8ff"/>
+            <!-- scarf -->
+            <path d="M58 86 q8 8 18 2 q-6 8 -18 8 q-12 0 -18 -8 q10 6 18 -2z" fill="#ffd166"/>
+            <!-- arms -->
+            <rect x="18" y="74" width="14" height="10" rx="6" transform="rotate(-20 18 74)" fill="#ffb4a2"/>
+            <rect x="88" y="74" width="14" height="10" rx="6" transform="rotate(20 88 74)" fill="#ffb4a2"/>
+            <!-- head -->
+            <ellipse cx="60" cy="42" rx="26" ry="26" fill="#ffd8b5"/>
+            <!-- hair -->
+            <path d="M40 34 q20 -22 40 0 q-10 -10 -40 -2z" fill="#3b2f2f"/>
+            <!-- eyes -->
+            <circle cx="52" cy="42" r="3.4" fill="#1a1a1a"/>
+            <circle cx="68" cy="42" r="3.4" fill="#1a1a1a"/>
+            <!-- blush -->
+            <ellipse cx="48" cy="50" rx="4" ry="2" fill="#ff9ea8" opacity="0.7"/>
+            <ellipse cx="72" cy="50" rx="4" ry="2" fill="#ff9ea8" opacity="0.7"/>
+            <!-- nose -->
+            <path d="M60 46 q2 3 -2 3" stroke="#c57b5d" stroke-linecap="round" fill="none" stroke-width="1.6"/>
+            <!-- mouth -->
+            <path d="M55 52 q5 6 10 0" stroke="#8b3b2b" stroke-linecap="round" stroke-width="1.8" fill="none"/>
+          </g>
+        </svg>
+      </div>
+
+      <!-- splash (shown on fall) -->
+      <img src="data:image/svg+xml;utf8,
+        <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'>
+          <g fill='%23bfe7ff' opacity='0.95'>
+            <ellipse cx='30' cy='40' rx='18' ry='6'/>
+            <ellipse cx='60' cy='48' rx='26' ry='6'/>
+            <ellipse cx='96' cy='42' rx='18' ry='6'/>
+          </g>
+        </svg>" class="splash" id="splash" alt="">
+    </div>
+
+    <div class="land right" id="rightLand" style="right:0;">
+      <div class="grass"></div>
+    </div>
+
+    <!-- UI panel -->
+    <div class="panel">
+      <div class="word-box">
+        <div class="label">Choose the correct meaning</div>
+        <div class="word" id="currentWord">--</div>
+      </div>
+
+      <div class="info">
+        <div class="timer" id="timer">Time: 60</div>
+        <div class="progress" id="progress">Q 0 / 6</div>
+        <div class="controls">
+          <button class="control" id="restartBtn">Restart</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- options displayed under stones (for clarity) -->
+    <!-- overlay for win/lose -->
+    <div class="overlay" id="overlay">
+      <div class="banner" id="banner">
+        <h2 id="bannerTitle">Clear!!</h2>
+        <p id="bannerText">You crossed the stepping stones.</p>
+        <button id="bannerBtn">Play again</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* --------- Data pool of words (meaning + distractors) --------- */
+const WORD_POOL = [
+  { w: "apple", a: "사과", wrong:["도라지","장미","바다"] },
+  { w: "river", a: "강", wrong:["나무","구름","책"] },
+  { w: "bright", a: "밝은, 빛나는", wrong:["어두운","차가운","느린"] },
+  { w: "fast", a: "빠른", wrong:["느린","뜨거운","작은"] },
+  { w: "laugh", a: "웃다", wrong:["울다","걷다","잠자다"] },
+  { w: "friend", a: "친구", wrong:["의자","의사","거리"] },
+  { w: "quiet", a: "조용한", wrong:["시끄러운","빠른","맛있는"] },
+  { w: "heavy", a: "무거운", wrong:["가벼운","짧은","높은"] },
+  { w: "garden", a: "정원", wrong:["극장","학교","병원"] },
+  { w: "singer", a: "가수", wrong:["요리사","선생님","기자"] },
+  { w: "ocean", a: "대양, 바다", wrong:["산","하늘","길"] },
+  { w: "tiny", a: "아주 작은", wrong:["거대한","길다","캄캄한"] },
+  { w: "breeze", a: "산들바람", wrong:["폭풍","불꽃","모래"] },
+  { w: "climb", a: "오르다", wrong:["내려가다","자다","앉다"] }
+];
+
+const TOTAL_Q = 6;
+let questions = []; // will be generated
+let currentQ = 0;
+let timeLeft = 60;
+let timerInterval = null;
+let isAnimating = false;
+let kidEl, stonesEl, optsEl, timerEl, progressEl, currentWordEl, overlayEl, bannerTitle, bannerText;
+
+/* ---------- Setup DOM references ---------- */
+document.addEventListener("DOMContentLoaded", () => {
+  kidEl = document.getElementById('kid');
+  stonesEl = document.getElementById('stones');
+  optsEl = document.getElementById('optionsGrid');
+  timerEl = document.getElementById('timer');
+  progressEl = document.getElementById('progress');
+  currentWordEl = document.getElementById('currentWord');
+  overlayEl = document.getElementById('overlay');
+  bannerTitle = document.getElementById('bannerTitle');
+  bannerText = document.getElementById('bannerText');
+
+  document.getElementById('restartBtn').addEventListener('click', startGame);
+  document.getElementById('bannerBtn').addEventListener('click', () => {
+    hideOverlay();
+    startGame();
+  });
+
+  buildStones();
+  startGame();
+});
+
+/* ---------- Build stones & option labels (2 rows x 6 cols) ---------- */
+function buildStones(){
+  stonesEl.innerHTML = "";
+  optsEl.innerHTML = "";
+  for(let r=0;r<2;r++){
+    for(let c=0;c<6;c++){
+      // stone button
+      const btn = document.createElement('button');
+      btn.className = 'stone-btn ' + (r===0? 'top':'');
+      btn.dataset.row = r; btn.dataset.col = c;
+      btn.innerHTML = `<div class="stone-label" data-text></div>`;
+      btn.addEventListener('click', onStoneClick);
+      btn.addEventListener('mouseenter', ()=> btn.style.transform = 'translateY(-6px) scale(1.02)');
+      btn.addEventListener('mouseleave', ()=> btn.style.transform = r===0? 'translateY(-14px) scale(0.98)':'');
+      stonesEl.appendChild(btn);
+
+      // option label under stones (text visible)
+      const opt = document.createElement('div');
+      opt.className = 'opt';
+      opt.dataset.row = r; opt.dataset.col = c;
+      opt.innerHTML = `<small>${r===0? 'choice A':'choice B'}</small><span class="t">-</span>`;
+      optsEl.appendChild(opt);
+    }
+  }
+}
+
+/* ---------- Start / Reset game ---------- */
+function startGame(){
+  // reset
+  clearInterval(timerInterval);
+  timeLeft = 60;
+  currentQ = 0;
+  isAnimating = false;
+  overlayEl.classList.remove('show');
+  // random select 6 different words from pool
+  questions = chooseQuestions();
+  // fill initial labels per question (we generate dynamic mapping)
+  prepareOptionsForQuestion(0);
+  updateUI();
+  placeKidAtStart();
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    updateTimer();
+    if(timeLeft<=0){
+      clearInterval(timerInterval);
+      loseGame("Time's up!");
+    }
+  },1000);
+}
+
+/* choose random questions and prepare options */
+function chooseQuestions(){
+  const pool = shuffleArray([...WORD_POOL]);
+  const chosen = pool.slice(0,TOTAL_Q);
+  // For each chosen, prepare an object: {word, answer, wrongs}
+  return chosen.map(it => ({ word: it.w, ans: it.a, wrongs: shuffleArray(it.wrong.slice()) }));
+}
+
+/* For a given question index, populate options grid such that:
+   - The correct answer is placed ONLY at row=1 (2nd row) and col = questionIndex (0-based)
+   - other wrong options fill the other 11 spots randomly
+*/
+function prepareOptionsForQuestion(qIndex){
+  // gather labels elements
+  const labels = Array.from(document.querySelectorAll('.opt'));
+  // prepare 12 slots mapped by index: idx = row*6 + col
+  const slots = new Array(12).fill(null);
+  // place correct at row=1 col=qIndex -> idx = 1*6 + qIndex
+  const correctIdx = 6 + qIndex;
+  slots[correctIdx] = questions[qIndex].ans;
+
+  // make a pool of wrong texts: use the wrongs for this word plus other words' answers to create plausible distractors
+  let distractors = [];
+  // use current question's predefined wrongs first
+  distractors = distractors.concat(questions[qIndex].wrongs || []);
+  // add other answers from other words
+  for(let i=0;i<WORD_POOL.length && distractors.length < 11;i++){
+    if(WORD_POOL[i].a !== questions[qIndex].ans) distractors.push(WORD_POOL[i].a);
+  }
+  distractors = shuffleArray(distractors).slice(0,11);
+
+  // fill remaining slots with distractors
+  let di = 0;
+  for(let i=0;i<12;i++){
+    if(slots[i] === null){
+      slots[i] = distractors[di++] || "—";
+    }
+  }
+
+  // now write into DOM
+  labels.forEach((el, idx) => {
+    const sp = el.querySelector('.t') || el;
+    sp.textContent = slots[idx];
+    // store the text on corresponding stone as dataset for click logic
+    const r = parseInt(el.dataset.row), c = parseInt(el.dataset.col);
+    const stoneBtn = document.querySelector(`.stone-btn[data-row='${r}'][data-col='${c}']`);
+    if(stoneBtn) stoneBtn.querySelector('[data-text]').textContent = slots[idx];
+    // style the slot slightly if it's the correct spot for this q
+    el.style.opacity = 1;
+    el.style.fontWeight = (idx === correctIdx)? '900':'700';
+  });
+
+  // For other questions we also need to ensure future correct positions have correct answers when they come up.
+  // We'll pre-generate options for all future questions on demand (prepareOptionsForQuestion called each time).
+}
+
+/* ---------- Stone click handling ---------- */
+function onStoneClick(e){
+  if(isAnimating) return;
+  const btn = e.currentTarget;
+  const r = parseInt(btn.dataset.row);
+  const c = parseInt(btn.dataset.col);
+  // For current question, correct is at row=1 col=currentQ
+  const isCorrect = (r === 1 && c === currentQ);
+  if(isCorrect){
+    handleCorrect(btn,c,r);
+  } else {
+    handleWrong(btn,c,r);
+  }
+}
+
+/* handle correct click: move kid to that column's stone (center top visually) and progress */
+function handleCorrect(btn,col,row){
+  isAnimating = true;
+  // animate kid walking: step-by-step small left changes to new left
+  const targetPos = columnToLeft(col);
+  // lift kid (simulate stepping)
+  kidEl.style.transition = 'left .5s cubic-bezier(.2,.9,.2,1), top .35s ease';
+  kidEl.style.left = (targetPos - 10) + 'px'; // align
+  kidEl.style.transform = 'translateY(-6px)';
+  setTimeout(()=> {
+    kidEl.style.transform = 'translateY(0)';
+    // place kid slightly higher if stepping onto top stones
+    kidEl.style.top = '200px';
+  }, 220);
+
+  // mark stone with subtle shine
+  btn.style.boxShadow = '0 12px 0 rgba(255,255,255,0.08) inset';
+  setTimeout(()=> btn.style.boxShadow='', 600);
+
+  // proceed to next Q after a little delay
+  setTimeout(()=> {
+    currentQ++;
+    updateUI();
+    if(currentQ >= TOTAL_Q){
+      // after final correct, kid moves to right land
+      moveKidToRightLand();
+    } else {
+      // prepare options for next question and continue
+      prepareOptionsForQuestion(currentQ);
+      isAnimating = false;
+    }
+  }, 600);
+}
+
+/* handle wrong click: break stone and kid falls */
+function handleWrong(btn,col,row){
+  isAnimating = true;
+  // visually break stone: split/rotate
+  btn.classList.add('broken');
+  // kid jumps a bit and falls
+  kidEl.style.transition = 'left .35s ease, top .9s cubic-bezier(.2,1,.2,1), transform .15s';
+  const targetLeft = columnToLeft(col) - 10;
+  kidEl.style.left = targetLeft + 'px';
+  kidEl.style.top = '300px';
+  kidEl.style.transform = 'rotate(20deg) translateY(40px) scale(.9)';
+  // show splash
+  const splash = document.getElementById('splash');
+  splash.style.left = (targetLeft + 10) + 'px';
+  splash.style.top = '320px';
+  splash.style.opacity = 1;
+  setTimeout(()=> splash.style.opacity = 0, 800);
+
+  setTimeout(()=> {
+    loseGame("Oops! You fell into the water.");
+  }, 1000);
+}
+
+/* convert column index (0..5) to left coordinate of kid relative to gameWrap */
+function columnToLeft(col){
+  // compute position of the stone center by querying its bounding rect
+  const stone = document.querySelector(`.stone-btn[data-row='0'][data-col='${col}']`);
+  if(stone){
+    const sw = stone.getBoundingClientRect();
+    const container = document.getElementById('gameWrap').getBoundingClientRect();
+    // left within container + center - kid width/2
+    const left = (sw.left - container.left) + (sw.width/2) - (kidEl.getBoundingClientRect().width/2);
+    return Math.round(left);
+  }
+  // fallback constants
+  return 140 + col * ((document.getElementById('stones').clientWidth || 700)/6);
+}
+
+/* move kid to right land on final success */
+function moveKidToRightLand(){
+  // compute right land position
+  const container = document.getElementById('gameWrap').getBoundingClientRect();
+  const rightLand = document.querySelector('.land.right').getBoundingClientRect();
+  const left = (rightLand.left - container.left) + (rightLand.width/2) - (kidEl.getBoundingClientRect().width/2);
+  kidEl.style.transition = 'left 700ms cubic-bezier(.2,.9,.2,1), top 600ms';
+  kidEl.style.left = left + 'px';
+  kidEl.style.top = '220px';
+  setTimeout(()=> {
+    showOverlay(true, "Clear!!", "You reached the other side!");
+    clearInterval(timerInterval);
+  }, 800);
+}
+
+/* lose game */
+function loseGame(message){
+  clearInterval(timerInterval);
+  showOverlay(false, "Game Over", message);
+}
+
+/* overlay control */
+function showOverlay(isWin, title, text){
+  bannerTitle.textContent = title;
+  bannerText.textContent = text;
+  overlayEl.classList.add('show');
+}
+function hideOverlay(){
+  overlayEl.classList.remove('show');
+}
+
+/* update UI text (timer, progress, word) */
+function updateUI(){
+  updateTimer();
+  progressEl.textContent = `Q ${Math.min(currentQ+1,TOTAL_Q)} / ${TOTAL_Q}`;
+  if(currentQ < TOTAL_Q){
+    currentWordEl.textContent = questions[currentQ].word;
+    // ensure options prepared for the current question
+    prepareOptionsForQuestion(currentQ);
+  } else {
+    currentWordEl.textContent = "—";
+  }
+}
+
+/* update timer text */
+function updateTimer(){
+  timerEl.textContent = `Time: ${timeLeft}`;
+}
+
+/* put kid on left land start */
+function placeKidAtStart(){
+  kidEl.style.transition = 'none';
+  const container = document.getElementById('gameWrap').getBoundingClientRect();
+  const leftLand = document.querySelector('.land.left').getBoundingClientRect();
+  const left = (leftLand.left - container.left) + (leftLand.width/2) - (kidEl.getBoundingClientRect().width/2);
+  kidEl.style.left = left + 'px';
+  kidEl.style.top = '220px';
+  kidEl.style.transform = 'translateY(0)';
+  // reset stones appearance
+  document.querySelectorAll('.stone-btn').forEach(s => s.classList.remove('broken'));
+  document.getElementById('splash').style.opacity = 0;
+}
+
+/* Utility: shuffle array */
+function shuffleArray(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+</script>
+</body>
+</html>
